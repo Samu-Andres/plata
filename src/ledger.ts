@@ -54,13 +54,14 @@ export function balances(accounts: Account[], movements: Movement[]) {
 /** En una tarjeta de crédito se muestra lo que hay que pagar, sin signo menos. */
 export const balanceText = (a: Account, saldo: number) => format(a.credit ? -saldo : saldo, a.currency)
 
-/** Un saldo en la moneda elegida y, en segundo lugar, en la otra. Si la cuenta es de una tercera moneda, el segundo es el suyo. */
+/** Un saldo en la moneda elegida y, en segundo lugar, en la otra. Si la cuenta es de una tercera moneda, el segundo es el suyo. Una tarjeta de crédito no se convierte. */
 export function bothAmounts(a: Account, saldo: number, show: 'ARS' | 'USD', rates: Rates): [main: string, other: string] {
   const own = balanceText(a, saldo)
+  if (a.credit) return [own, 'a pagar']
   // USDs también es dólar: se muestra tal cual, no convertido a USD.
   const ownFirst = a.currency === show || (show === 'USD' && a.currency === 'USDs')
   const to = !ownFirst ? show : show === 'USD' ? 'ARS' : 'USD'
-  const value = convert(a.credit ? -saldo : saldo, a.currency, to, rates)
+  const value = convert(saldo, a.currency, to, rates)
   if (value === null) return [own, '']
   const converted = `${value ? '≈ ' : ''}${format(to === 'ARS' ? Math.round(value / 100) * 100 : value, to)}`
   return ownFirst ? [own, converted] : [converted, own]

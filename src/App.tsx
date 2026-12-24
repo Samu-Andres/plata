@@ -140,7 +140,7 @@ function Home({ store }: { store: Store }) {
                   <span className="w-full truncate text-sm font-medium">{a.name}</span>
                   <span className="w-full">
                     <BigMoney text={main} max="1.25rem" />
-                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{a.credit && 'a pagar '}<span className="inline-block">{other}</span></span>
+                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{other}</span>
                   </span>
                 </button>
               )
