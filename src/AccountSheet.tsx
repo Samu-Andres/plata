@@ -12,6 +12,7 @@ export function AccountSheet({ account, store: { state, save }, onClose }: { acc
   const [name, setName] = useState(account?.name ?? '')
   const [currency, setCurrency] = useState<Currency>(account?.currency ?? 'ARS')
   const [initial, setInitial] = useState(account?.initial ? toInput(account.initial, account.currency).replace(/,00$/, '') : '')
+  const [credit, setCredit] = useState(account?.credit ?? false)
   const [color, setColor] = useState(account?.color ?? COLORS[state.accounts.length % COLORS.length]!)
   const [error, setError] = useState('')
   const used = !!account && state.movements.some((m) => m.accountId === account.id || (m.type === 'cambio' && m.toId === account.id))
@@ -19,7 +20,8 @@ export function AccountSheet({ account, store: { state, save }, onClose }: { acc
   async function submit(archived = account?.archived ?? false) {
     if (!name.trim()) return setError('Escribí un nombre.')
     const next: Account = {
-      id: account?.id ?? crypto.randomUUID(), name: name.trim(), currency, color, archived, initial: parseAmount(initial, currency) ?? 0,
+      id: account?.id ?? crypto.randomUUID(), name: name.trim(), currency, color, archived,
+      ...(credit ? { credit, initial: 0 } : { initial: parseAmount(initial, currency) ?? 0 }),
     }
     try {
       await save({ accounts: account ? state.accounts.map((a) => (a.id === next.id ? next : a)) : [...state.accounts, next] })
@@ -49,12 +51,18 @@ export function AccountSheet({ account, store: { state, save }, onClose }: { acc
           {CURRENCIES.map((c) => <option key={c} value={c}>{CURRENCY_NAME[c]}</option>)}
         </select>
       </Field>
-      <Field
+      <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-surface px-4">
+        <input type="checkbox" className="size-5 shrink-0 accent-ink" checked={credit} onChange={(e) => setCredit(e.target.checked)} />
+        <span className="font-medium">Es tarjeta de crédito</span>
+      </label>
+      {credit ? (
+        <p className="text-sm text-muted">No tiene saldo ni suma al total: junta lo que tenés que pagar. Cuando la pagues, anotá un Cambio desde la cuenta que usaste hacia la tarjeta.</p>
+      ) : <Field
         label="Saldo inicial"
         hint={account && used ? `Es lo que había antes del primer movimiento. Saldo actual: ${format(balances(state.accounts, state.movements).get(account.id)!, account.currency)}` : undefined}
       >
         <AmountInput className={cx(field, 'text-xl font-semibold tabular-nums')} placeholder="0" decimals={DECIMALS[currency]} value={initial} onValue={setInitial} />
-      </Field>
+      </Field>}
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium text-muted">Color</legend>
         <div className="grid grid-cols-8 gap-1">

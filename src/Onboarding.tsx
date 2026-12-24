@@ -6,11 +6,12 @@ import { ImportButton } from './Settings'
 import type { Store } from './store'
 import { AmountInput, button, COLORS, cx, DEFAULT_CATEGORIES } from './ui'
 
-const SUGGESTED: { name: string; currency: Currency }[] = [
+const SUGGESTED: { name: string; currency: Currency; credit?: boolean }[] = [
   { name: 'ARQ', currency: 'USDs' },
   { name: 'Prex', currency: 'USD' },
   { name: 'Efectivo pesos', currency: 'ARS' },
   { name: 'Efectivo Chile', currency: 'CLP' },
+  { name: 'Tarjeta Black', currency: 'USD', credit: true },
 ]
 
 export function Onboarding({ store }: { store: Store }) {
@@ -20,7 +21,7 @@ export function Onboarding({ store }: { store: Store }) {
 
   async function start() {
     const accounts = rows.flatMap((r, i): Account[] =>
-      r.use ? [{ id: crypto.randomUUID(), name: r.name, currency: r.currency, color: COLORS[i]!, initial: parseAmount(r.text, r.currency) ?? 0, archived: false }] : [])
+      r.use ? [{ id: crypto.randomUUID(), name: r.name, currency: r.currency, color: COLORS[i]!, initial: parseAmount(r.text, r.currency) ?? 0, archived: false, ...(r.credit && { credit: true }) }] : [])
     if (!accounts.length) return setError('Dejá al menos una cuenta marcada.')
     try {
       await store.save({ accounts, categories: DEFAULT_CATEGORIES, prefs: { startedAt: Date.now() } })
@@ -44,7 +45,7 @@ export function Onboarding({ store }: { store: Store }) {
                 <input type="checkbox" className="size-5 shrink-0 accent-ink" checked={r.use} onChange={(e) => update(i, { use: e.target.checked })} />
                 <span className="truncate font-medium">{r.name}</span>
               </label>
-              <AmountInput
+              {r.credit ? <span className="text-sm text-muted">Crédito, sin saldo</span> : <AmountInput
                 aria-label={`Saldo de ${r.name} en ${r.currency}`}
                 placeholder="0"
                 disabled={!r.use}
@@ -52,7 +53,7 @@ export function Onboarding({ store }: { store: Store }) {
                 value={r.text}
                 onValue={(text) => update(i, { text })}
                 className="min-h-12 w-32 rounded-xl bg-bg px-3 text-right text-lg font-semibold tabular-nums disabled:opacity-50"
-              />
+              />}
               <span className="w-11 text-sm text-muted">{r.currency}</span>
             </div>
           ))}
