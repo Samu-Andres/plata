@@ -52,8 +52,57 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  select {
+    appearance: none;
+    padding-right: 2rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808a8f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .sheet {
+    position: fixed;
+    inset: var(--vv-top, 0px) 0 auto 0;
+    width: 100%;
+    height: var(--vv-height, 100dvh);
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    outline: none;
+    transition: translate 0.15s ease-out, opacity 0.15s;
+    @starting-style {
+      translate: 0 0.5rem;
+      opacity: 0;
+    }
+  }
+  .sheet::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  @media (min-width: 40rem) {
+    .sheet {
+      inset: 0;
+      width: 30rem;
+      height: fit-content;
+      margin: auto;
+      border-radius: 1.5rem;
+    }
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
   }
 }
