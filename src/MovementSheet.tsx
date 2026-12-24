@@ -1,18 +1,20 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CategorySheet } from './CategorySheet'
 import { isoDate } from './dates'
-import { balances, ratesOf, type Account, type Movement } from './ledger'
-import { convert, CURRENCIES, DECIMALS, format, parseAmount, rateLabel, toInput, type Currency } from './money'
+import { balances, balanceText, ratesOf, type Account, type Fixed, type Movement } from './ledger'
+import { convert, CURRENCIES, DECIMALS, parseAmount, rateLabel, toInput, type Currency } from './money'
 import type { Store } from './store'
 import { AmountInput, button, CategoryIcon, cx, Field, field, Sheet } from './ui'
 
 const TITLE = { gasto: 'Gasto', ingreso: 'Ingreso', cambio: 'Cambio' }
 const editable = (minor: number, currency: Currency) => toInput(minor, currency).replace(/,00$/, '')
 
-export function MovementSheet({ store: { state, save }, movement: old, onClose, onDelete, onQuotes }: {
+export function MovementSheet({ store: { state, save }, movement: old, pay, onClose, onDelete, onQuotes }: {
   store: Pick<Store, 'state' | 'save'>
   movement?: Movement
+  /** Gasto fijo que se está pagando: precarga todo menos la cuenta. */
+  pay?: Fixed
   onClose: () => void
   onDelete: (movement: Movement) => void
   onQuotes: () => void
@@ -29,18 +31,18 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   const to = byId(toId)
 
   const [currency, setCurrency] = useState<Currency>(
-    old?.type === 'gasto' ? old.currency : (accountId === prefs.lastAccountId && prefs.lastCurrency) || account.currency,
+    old?.type === 'gasto' ? old.currency : pay ? pay.currency : (accountId === prefs.lastAccountId && prefs.lastCurrency) || account.currency,
   )
-  const [currencyChosen, setCurrencyChosen] = useState(!!old)
+  const [currencyChosen, setCurrencyChosen] = useState(!!(old || pay))
   const [amountText, setAmountText] = useState(() => {
-    if (!old) return ''
+    if (!old) return pay ? editable(pay.amount, pay.currency) : ''
     return old.type === 'gasto' ? editable(old.amount, old.currency) : editable(old.type === 'cambio' ? old.out : old.amount, account.currency)
   })
   // null = usar lo sugerido por la cotización
   const [otherText, setOtherText] = useState<string | null>(() => (old?.type === 'cambio' && to ? editable(old.in, to.currency) : null))
-  const [categoryId, setCategoryId] = useState(old?.type === 'gasto' ? old.categoryId : '')
+  const [categoryId, setCategoryId] = useState(old?.type === 'gasto' ? old.categoryId : pay?.categoryId ?? '')
   const [date, setDate] = useState(old?.date ?? isoDate())
-  const [note, setNote] = useState(old?.note ?? '')
+  const [note, setNote] = useState(old?.note ?? pay?.name ?? '')
   const [error, setError] = useState('')
   const [newCategory, setNewCategory] = useState(false)
   // Fijo desde que se abre: reintentar un guardado nunca duplica el movimiento.
@@ -62,7 +64,8 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   const build = (createdAt: number): Movement | null => {
     if (!amount || !other) return null
     const base = { id, createdAt, date, note: note.trim(), accountId, rates }
-    if (type === 'gasto') return { ...base, type, categoryId, amount, currency, charged: other }
+    const fixedId = old?.type === 'gasto' ? old.fixedId : pay?.id
+    if (type === 'gasto') return { ...base, type, categoryId, amount, currency, charged: other, ...(fixedId && { fixedId }) }
     if (type === 'ingreso') return { ...base, type, amount }
     return to ? { ...base, type, toId: to.id, out: amount, in: other } : null
   }
@@ -71,6 +74,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   const draft = build(0)
   const after = (a: Account) => (others.get(a.id) ?? 0) + (draft ? balances([{ ...a, initial: 0 }], [draft]).get(a.id)! : 0)
   const saldo = after(account)
+  const takes = account.credit ? 'se suma a' : 'se descuenta de'
 
   function pickAccount(id: string) {
     if (id === toId) setToId(accountId)
@@ -89,14 +93,14 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
     const problem =
       !amount ? 'Escribí el monto.'
       : type === 'gasto' && !categoryId ? 'Elegí una categoría.'
-      : !movement ? `Escribí cuánto ${type === 'cambio' ? `entra en ${to?.name}` : `se descuenta de ${account.name}`}.`
+      : !movement ? `Escribí cuánto ${type === 'cambio' ? `entra en ${to?.name}` : `${takes} ${account.name}`}.`
       : !date ? 'Elegí la fecha.'
       : ''
     setError(problem)
     if (problem || !movement || saving.current) return
     saving.current = true
     try {
-      const remember = !old && type === 'gasto'
+      const remember = !old && !pay && type === 'gasto'
       await save({ movements: [movement], prefs: remember ? { lastAccountId: accountId, lastCurrency: currency } : undefined })
       onClose()
     } catch {
@@ -106,7 +110,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
     }
   }
 
-  const title = old ? `Editar ${TITLE[type].toLowerCase()}` : (
+  const title = old ? `Editar ${TITLE[type].toLowerCase()}` : pay ? 'Registrar pago' : (
     <div className="flex rounded-xl bg-line/70 p-0.5 text-sm">
       {(['gasto', 'ingreso', 'cambio'] as const).map((t) => (
         <button
@@ -140,9 +144,9 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
       footer={
         <>
           <p role="alert" className="text-sm font-medium text-danger empty:hidden">{error}</p>
-          <p className={cx('text-sm', saldo < 0 ? 'font-medium text-danger' : 'text-muted')}>
-            {account.name} {!draft ? 'tiene' : saldo < 0 ? 'queda en negativo:' : 'queda en'} <span className="tabular-nums">{format(saldo, account.currency)}</span>
-            {type === 'cambio' && to && <> · {to.name} <span className="tabular-nums">{format(after(to), to.currency)}</span></>}
+          <p className={cx('text-sm', saldo < 0 && !account.credit ? 'font-medium text-danger' : 'text-muted')}>
+            {account.name} {account.credit ? 'a pagar:' : !draft ? 'tiene' : saldo < 0 ? 'queda en negativo:' : 'queda en'} <span className="tabular-nums">{balanceText(account, saldo)}</span>
+            {type === 'cambio' && to && <> · {to.name} {to.credit && 'a pagar: '}<span className="tabular-nums">{balanceText(to, after(to))}</span></>}
           </p>
           <button type="submit" className={cx(button.primary, 'w-full')}>Guardar</button>
         </>
@@ -150,7 +154,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
     >
       <div className="flex items-center gap-2">
         <AmountInput
-          data-autofocus
+          data-autofocus={pay ? undefined : true}
           aria-label={type === 'cambio' ? 'Monto que sale' : 'Monto'}
           placeholder="0"
           decimals={DECIMALS[from]}
@@ -205,7 +209,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
 
       {asksOther && (
         <Field
-          label={type === 'cambio' ? `Cuánto entra (${target})` : `Se descuenta de ${account.name} (${target})`}
+          label={type === 'cambio' ? `Cuánto entra (${target})` : `${takes[0]!.toUpperCase()}${takes.slice(1)} ${account.name} (${target})`}
           hint={
             amount && other ? (
               <span className="tabular-nums">{rateLabel(amount, from, other, target)}{otherText === null ? ' · sugerido, podés corregirlo' : ''}</span>
@@ -245,16 +249,20 @@ function AccountPicker({ label, compact, name, accounts, value, onPick }: {
   value?: string
   onPick: (id: string) => void
 }) {
+  const row = useRef<HTMLDivElement>(null)
+  // La cuenta elegida puede quedar fuera de la vista. En un efecto: recién ahí la hoja está abierta y se puede medir.
+  useEffect(() => {
+    const chosen = row.current!.querySelector<HTMLElement>('label:has(:checked)')
+    if (chosen) row.current!.scrollLeft = chosen.offsetLeft - row.current!.offsetLeft - 60
+  }, [value])
   return (
     <fieldset className="min-w-0" aria-label={label}>
       <legend className={cx('mb-1.5 text-sm font-medium text-muted', compact && 'in-[.keyboard]:hidden')}>{label}</legend>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+      <div ref={row} className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
         {accounts.map((a) => (
           <label
             key={a.id}
-            // La cuenta recordada puede haber quedado fuera de la vista.
-            ref={(el) => { if (el && a.id === value) el.parentElement!.scrollLeft = el.offsetLeft - el.parentElement!.offsetLeft - 60 }}
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-surface px-3 font-medium has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2"
+            className="relative flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-surface px-3 font-medium has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-2"
           >
             <input type="radio" name={name} className="sr-only" checked={value === a.id} onChange={() => onPick(a.id)} />
             <span className="size-2.5 rounded-full ring-1 ring-white/30" style={{ background: a.color }} />

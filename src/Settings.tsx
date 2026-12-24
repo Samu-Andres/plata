@@ -3,8 +3,9 @@ import { ChevronRight, Plus } from 'lucide-react'
 import { AccountSheet } from './AccountSheet'
 import { exportCsv, exportJson, importJson } from './backup'
 import { CategorySheet } from './CategorySheet'
-import { shortDateTime } from './dates'
-import type { Account, Category } from './ledger'
+import { dueLabel, shortDateTime } from './dates'
+import { FixedSheet } from './FixedSheet'
+import { unpaid, type Account, type Category, type Fixed } from './ledger'
 import type { Store } from './store'
 import { button, CategoryIcon, cx, Sheet } from './ui'
 
@@ -17,6 +18,7 @@ export function Settings({ store, saldos, onQuotes, onClose }: {
   const { state, save, replace } = store
   const [account, setAccount] = useState<Account | 'new'>()
   const [category, setCategory] = useState<Category | 'new'>()
+  const [fixed, setFixed] = useState<Fixed | 'new'>()
   const [message, setMessage] = useState('')
   const [persisted, setPersisted] = useState<boolean>()
   useEffect(() => {
@@ -32,11 +34,12 @@ export function Settings({ store, saldos, onQuotes, onClose }: {
     }
   }
   const { lastBackupAt } = state.prefs
+  const pending = unpaid(state.fixed, state.movements)
   const active = state.accounts.filter((a) => !a.archived)
   const archived = state.accounts.filter((a) => a.archived)
 
   const accountRow = (a: Account) => (
-    <Row key={a.id} onClick={() => setAccount(a)} icon={<span className="size-3 rounded-full" style={{ background: a.color }} />} end={saldos(a)}>
+    <Row key={a.id} onClick={() => setAccount(a)} icon={<span className="size-3 rounded-full" style={{ background: a.color }} />} end={`${a.credit ? 'A pagar ' : ''}${saldos(a)}`}>
       {a.name}
     </Row>
   )
@@ -46,6 +49,19 @@ export function Settings({ store, saldos, onQuotes, onClose }: {
       <Group title="Cuentas">
         {active.map(accountRow)}
         <Row onClick={() => setAccount('new')} icon={<Plus className="size-5" aria-hidden />}>Nueva cuenta</Row>
+      </Group>
+      <Group title="Gastos fijos">
+        {state.fixed.map((f) => (
+          <Row
+            key={f.id}
+            onClick={() => setFixed(f)}
+            icon={<CategoryIcon icon={state.categories.find((c) => c.id === f.categoryId)?.icon ?? ''} />}
+            end={pending.includes(f) ? dueLabel(f.date) : 'Pagado'}
+          >
+            {f.name}
+          </Row>
+        ))}
+        <Row onClick={() => setFixed('new')} icon={<Plus className="size-5" aria-hidden />}>Nuevo gasto fijo</Row>
       </Group>
       {archived.length > 0 && <Group title="Cuentas archivadas">{archived.map(accountRow)}</Group>}
 
@@ -86,6 +102,7 @@ export function Settings({ store, saldos, onQuotes, onClose }: {
       </button>
 
       {account && <AccountSheet account={account === 'new' ? undefined : account} store={store} onClose={() => setAccount(undefined)} />}
+      {fixed && <FixedSheet item={fixed === 'new' ? undefined : fixed} store={store} onClose={() => setFixed(undefined)} />}
       {category && (
         <CategorySheet category={category === 'new' ? undefined : category} categories={state.categories} save={save} onClose={() => setCategory(undefined)} />
       )}

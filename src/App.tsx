@@ -3,9 +3,9 @@ import { flushSync } from 'react-dom'
 import { ArrowDownLeft, ArrowLeftRight, Plus, Settings as Gear } from 'lucide-react'
 import { AccountSheet } from './AccountSheet'
 import { backupDue, exportJson } from './backup'
-import { dayLabel, shortDateTime } from './dates'
+import { dayLabel, dueLabel, shortDateTime } from './dates'
 import type { State } from './db'
-import { balances, byRecent, FOREIGN, ratesOf, total, type Account, type Movement, type Quotes } from './ledger'
+import { balances, balanceText, byRecent, FOREIGN, ratesOf, total, unpaid, type Account, type Fixed, type Movement, type Quotes } from './ledger'
 import { convert, format, formatRate } from './money'
 import { MovementSheet } from './MovementSheet'
 import { InstallNotice, Onboarding } from './Onboarding'
@@ -26,7 +26,7 @@ export function App() {
   return state.accounts.length ? <Home store={store} /> : <Onboarding store={store} />
 }
 
-type Open = { sheet: 'movement'; movement?: Movement } | { sheet: 'settings' | 'account' } | null
+type Open = { sheet: 'movement'; movement?: Movement; pay?: Fixed } | { sheet: 'settings' | 'account' } | null
 
 function Home({ store }: { store: Store }) {
   const { state, save, quotesOk } = store
@@ -41,10 +41,11 @@ function Home({ store }: { store: Store }) {
   const [backupLater, setBackupLater] = useState(false)
 
   const saldos = useMemo(() => balances(accounts, movements), [accounts, movements])
-  const saldo = (a: Account) => format(saldos.get(a.id) ?? 0, a.currency)
+  const saldo = (a: Account) => balanceText(a, saldos.get(a.id) ?? 0)
   const rates = ratesOf(quotes)
   const active = accounts.filter((a) => !a.archived)
   const totalIn = prefs.totalIn ?? 'ARS'
+  const pending = unpaid(state.fixed, movements)
   const sum = total(accounts, saldos, totalIn, rates)
 
   const shown = useMemo(
@@ -122,7 +123,7 @@ function Home({ store }: { store: Store }) {
 
           <section aria-label="Cuentas" className="mt-4 grid grid-cols-2 gap-2.5">
             {active.map((a) => {
-              const inPesos = a.currency === 'ARS' ? null : convert(saldos.get(a.id) ?? 0, a.currency, 'ARS', rates)
+              const inPesos = a.currency === 'ARS' || a.credit ? null : convert(saldos.get(a.id) ?? 0, a.currency, 'ARS', rates)
               const selected = accountFilter === a.id
               return (
                 <button
@@ -139,13 +140,39 @@ function Home({ store }: { store: Store }) {
                   <span className="w-full truncate text-sm font-medium">{a.name}</span>
                   <span className="w-full">
                     <BigMoney text={saldo(a)} max="1.25rem" />
-                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{inPesos ? `≈ ${format(Math.round(inPesos / 100) * 100, 'ARS')}` : ''}</span>
+                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{a.credit ? 'a pagar' : inPesos ? `≈ ${format(Math.round(inPesos / 100) * 100, 'ARS')}` : ''}</span>
                   </span>
                 </button>
               )
             })}
             {!active.length && <button type="button" className={cx(button.plain, 'col-span-2')} onClick={() => setOpen({ sheet: 'account' })}>Crear una cuenta</button>}
           </section>
+
+          {pending.length > 0 && (
+            <section aria-label="Gastos fijos por pagar" className="mt-2.5 space-y-2.5">
+              {pending.map((f) => (
+                <div key={f.id} className="rounded-2xl bg-surface p-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-bg">
+                      <CategoryIcon icon={categories.find((c) => c.id === f.categoryId)?.icon ?? ''} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{f.name}</span>
+                      <span className="block text-sm text-muted">{dueLabel(f.date)}</span>
+                    </span>
+                    <span className="font-semibold tabular-nums">{format(f.amount, f.currency)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-3 min-h-11 w-full rounded-xl bg-bg font-medium active:bg-line"
+                    onClick={() => setOpen(active.length ? { sheet: 'movement', pay: f } : { sheet: 'account' })}
+                  >
+                    Registrar pago
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
 
         <main className="mt-7 md:mt-0">
@@ -199,7 +226,7 @@ function Home({ store }: { store: Store }) {
       </div>
 
       {open?.sheet === 'movement' && (
-        <MovementSheet store={store} movement={open.movement} onClose={() => setOpen(null)} onDelete={remove} onQuotes={() => setQuotesOpen(true)} />
+        <MovementSheet store={store} movement={open.movement} pay={open.pay} onClose={() => setOpen(null)} onDelete={remove} onQuotes={() => setQuotesOpen(true)} />
       )}
       {open?.sheet === 'account' && <AccountSheet store={store} onClose={() => setOpen(null)} />}
       {open?.sheet === 'settings' && <Settings store={store} saldos={saldo} onQuotes={() => setQuotesOpen(true)} onClose={() => setOpen(null)} />}
