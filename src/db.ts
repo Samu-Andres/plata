@@ -1,4 +1,4 @@
-import type { Account, Category, Data, Movement, Quotes } from './ledger'
+import type { Account, Category, Data, Fixed, Movement, Quotes } from './ledger'
 import type { Currency } from './money'
 
 export type Prefs = {
@@ -12,6 +12,7 @@ export type State = Data & { prefs: Prefs }
 export type Patch = {
   accounts?: Account[]
   categories?: Category[]
+  fixed?: Fixed[]
   movements?: Movement[]
   removeMovement?: string
   /** Se combinan con lo guardado. */
@@ -65,6 +66,7 @@ export async function load(): Promise<State> {
     movements: movements.getAll(),
     accounts: meta.get('accounts'),
     categories: meta.get('categories'),
+    fixed: meta.get('fixed'),
     quotes: meta.get('quotes'),
     prefs: meta.get('prefs'),
   }))
@@ -72,6 +74,7 @@ export async function load(): Promise<State> {
     movements: r.movements.result,
     accounts: r.accounts.result ?? [],
     categories: r.categories.result ?? [],
+    fixed: r.fixed.result ?? [],
     quotes: r.quotes.result ?? {},
     prefs: r.prefs.result ?? {},
   }
@@ -83,6 +86,7 @@ export const write = (patch: Patch) =>
     if (patch.removeMovement) movements.delete(patch.removeMovement)
     if (patch.accounts) meta.put(patch.accounts, 'accounts')
     if (patch.categories) meta.put(patch.categories, 'categories')
+    if (patch.fixed) meta.put(patch.fixed, 'fixed')
     for (const key of ['quotes', 'prefs'] as const) {
       if (!patch[key]) continue
       const old = meta.get(key)
@@ -97,5 +101,5 @@ export const replaceAll = (state?: State) =>
     meta.clear()
     if (!state) return
     state.movements.forEach((m) => movements.put(m))
-    for (const key of ['accounts', 'categories', 'quotes', 'prefs'] as const) meta.put(state[key], key)
+    for (const key of ['accounts', 'categories', 'fixed', 'quotes', 'prefs'] as const) meta.put(state[key], key)
   })

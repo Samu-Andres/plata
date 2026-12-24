@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { balances, parseBackup, toBackup, toCsv, total, type Account, type Data, type Movement } from './ledger'
+import { balances, balanceText, parseBackup, toBackup, toCsv, total, unpaid, type Account, type Data, type Fixed, type Movement } from './ledger'
 import { convert } from './money'
 
 const rates = { USD: 1656, USDs: 1746, CLP: 1.6 }
@@ -33,7 +33,7 @@ test('caso de aceptación completo', () => {
   movements = movements.filter((m) => m.id !== 'g2')
   expect(balances(accounts, movements).get('e')).toBe(33120000)
 
-  const data: Data = { accounts, categories, movements, quotes: {} }
+  const data: Data = { accounts, categories, movements, fixed: [], quotes: {} }
   const restored = parseBackup(toBackup(data))
   expect(restored).toEqual(data)
   expect(balances(restored.accounts, restored.movements)).toEqual(balances(accounts, movements))
@@ -53,8 +53,38 @@ test('el total convierte cada moneda, ignora archivadas y avisa qué cotización
   expect(total(accounts, b, 'USD', { USDs: 1746 })).toEqual({ value: null, missing: ['USD'] })
 })
 
+test('la tarjeta de crédito acumula lo que hay que pagar y no toca el total', () => {
+  const card: Account = { id: 't', name: 'Tarjeta', currency: 'USD', color: '#4a5560', initial: 0, archived: false, credit: true }
+  const all = [...accounts, card]
+  const compra = gasto({ id: 't1', accountId: 't', amount: 10000, currency: 'CLP', charged: convert(10000, 'CLP', 'USD', rates)! })
+  const before = total(all, balances(all, []), 'ARS', rates)
+  const owed = balances(all, [compra])
+  expect(balanceText(card, owed.get('t')!)).toBe('US$\u00a09,66')
+  expect(total(all, owed, 'ARS', rates)).toEqual(before)
+
+  // Pagarla es un cambio desde otra cuenta: baja la deuda y baja la plata.
+  const paid = balances(all, [compra, { ...base, id: 'p', type: 'cambio', accountId: 'b', toId: 't', out: 966, in: 966 }])
+  expect(balanceText(card, paid.get('t')!)).toBe('US$\u00a00,00')
+  expect(paid.get('b')).toBe(50000 - 966)
+})
+
+test('un gasto fijo queda pagado con su gasto, vuelve si se borra, y viaja en la copia', () => {
+  const internet: Fixed = { id: 'f', name: 'Internet', amount: 5000, currency: 'USD', categoryId: 'comida', date: '2027-01-05' }
+  const card: Account = { ...accounts[1]!, id: 't', initial: 0, credit: true }
+  const pago = gasto({ id: 'p', accountId: 't', amount: 5000, currency: 'USD', charged: 5000, fixedId: 'f' })
+  expect(unpaid([internet], [cambio])).toEqual([internet])
+  expect(unpaid([internet], [cambio, pago])).toEqual([])
+
+  const data: Data = { accounts: [...accounts, card], categories, movements: [pago], fixed: [internet], quotes: {} }
+  expect(parseBackup(toBackup(data))).toStrictEqual(data)
+  // Una copia de antes de que existieran los gastos fijos entra igual.
+  const old = JSON.parse(toBackup({ ...data, movements: [cambio] }))
+  delete old.fixed
+  expect(parseBackup(JSON.stringify(old)).fixed).toEqual([])
+})
+
 test('rechaza copias dañadas sin aceptar nada a medias', () => {
-  const data: Data = { accounts, categories, movements: [cambio, gasto({})], quotes: {} }
+  const data: Data = { accounts, categories, movements: [cambio, gasto({})], fixed: [], quotes: {} }
   const broken = (edit: (d: any) => void) => {
     const d = JSON.parse(toBackup(data))
     edit(d)
@@ -71,12 +101,13 @@ test('rechaza copias dañadas sin aceptar nada a medias', () => {
   expect(broken((d) => (d.movements[0].date = '24/12/2026'))).toThrow()
   expect(broken((d) => (d.accounts[0].currency = 'EUR'))).toThrow()
   expect(broken((d) => (d.version = 99))).toThrow()
+  expect(broken((d) => (d.fixed = [{ id: 'f', name: 'X', amount: 0, currency: 'ARS', categoryId: 'comida', date: '2027-01-05' }]))).toThrow()
   expect(broken(() => {})).not.toThrow()
 })
 
 test('CSV para planilla argentina: punto y coma, coma decimal y texto escapado', () => {
   const csv = toCsv({
-    accounts, categories, quotes: {},
+    accounts, categories, fixed: [], quotes: {},
     movements: [gasto({ accountId: 'a', amount: 8730050, charged: 5000, note: 'Asado; "rico"' }), cambio, gasto({ id: 'x', note: '=1+1' })],
   })
   const lines = csv.replace('\ufeff', '').trim().split('\r\n')

@@ -1,8 +1,14 @@
-import { convert, CURRENCIES, DECIMALS, type Currency, type Foreign, type Rates } from './money'
+import { convert, CURRENCIES, DECIMALS, format, type Currency, type Foreign, type Rates } from './money'
 
 /** Todos los montos son enteros en la unidad mínima de su moneda. */
-export type Account = { id: string; name: string; currency: Currency; color: string; initial: number; archived: boolean }
+export type Account = {
+  id: string; name: string; currency: Currency; color: string; initial: number; archived: boolean
+  /** Tarjeta de crédito: no tiene plata, acumula lo que hay que pagar (saldo negativo). */
+  credit?: boolean
+}
 export type Category = { id: string; name: string; icon: string }
+/** Gasto previsto que se paga una sola vez. Está pagado si algún gasto lo señala con `fixedId`. */
+export type Fixed = { id: string; name: string; amount: number; currency: Currency; categoryId: string; date: string }
 export type Quote = { value: number; at: string; manual: boolean }
 export type Quotes = Partial<Record<Foreign, Quote>>
 
@@ -16,11 +22,11 @@ type Base = {
   /** Cotizaciones vigentes al anotarlo: que cambie el dólar no toca movimientos viejos. */
   rates: Rates
 }
-export type Gasto = Base & { type: 'gasto'; categoryId: string; amount: number; currency: Currency; charged: number }
+export type Gasto = Base & { type: 'gasto'; categoryId: string; amount: number; currency: Currency; charged: number; fixedId?: string }
 export type Ingreso = Base & { type: 'ingreso'; amount: number }
 export type Cambio = Base & { type: 'cambio'; toId: string; out: number; in: number }
 export type Movement = Gasto | Ingreso | Cambio
-export type Data = { accounts: Account[]; categories: Category[]; movements: Movement[]; quotes: Quotes }
+export type Data = { accounts: Account[]; categories: Category[]; movements: Movement[]; fixed: Fixed[]; quotes: Quotes }
 
 export const FOREIGN = ['USD', 'USDs', 'CLP'] as const satisfies readonly Foreign[]
 
@@ -45,13 +51,21 @@ export function balances(accounts: Account[], movements: Movement[]) {
   return result
 }
 
-/** Suma las cuentas activas en una moneda. Si falta alguna cotización no inventa un total. */
+/** En una tarjeta de crédito se muestra lo que hay que pagar, sin signo menos. */
+export const balanceText = (a: Account, saldo: number) => format(a.credit ? -saldo : saldo, a.currency)
+
+export function unpaid(fixed: Fixed[], movements: Movement[]) {
+  const paid = new Set(movements.map((m) => (m.type === 'gasto' ? m.fixedId : undefined)))
+  return fixed.filter((f) => !paid.has(f.id)).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Suma la plata de las cuentas activas en una moneda; las tarjetas de crédito no tienen. Si falta alguna cotización no inventa un total. */
 export function total(accounts: Account[], saldos: Map<string, number>, to: Currency, rates: Rates) {
   let value = 0
   const missing = new Set<Foreign>()
   for (const a of accounts) {
     const saldo = saldos.get(a.id) ?? 0
-    if (a.archived || !saldo) continue
+    if (a.archived || a.credit || !saldo) continue
     const converted = convert(saldo, a.currency, to, rates)
     if (converted !== null) value += converted
     else for (const c of [a.currency, to]) if (c !== 'ARS' && !rates[c]) missing.add(c)
@@ -65,8 +79,8 @@ export const byRecent = (a: Movement, b: Movement) => b.date.localeCompare(a.dat
 
 const VERSION = 1
 
-export const toBackup = ({ accounts, categories, movements, quotes }: Data) =>
-  JSON.stringify({ app: 'plata', version: VERSION, exportedAt: new Date().toISOString(), accounts, categories, movements, quotes }, null, 1)
+export const toBackup = ({ accounts, categories, movements, fixed, quotes }: Data) =>
+  JSON.stringify({ app: 'plata', version: VERSION, exportedAt: new Date().toISOString(), accounts, categories, movements, fixed, quotes }, null, 1)
 
 /** Valida todo antes de devolver algo: o entra la copia completa, o no entra nada. */
 export function parseBackup(text: string): Data {
@@ -101,6 +115,7 @@ export function parseBackup(text: string): Data {
     color: (check(/^#[0-9a-f]{6}$/i.test(a.color), 'color'), a.color),
     initial: (check(int(a.initial, 'saldo inicial') >= 0, 'saldo inicial'), a.initial),
     archived: a.archived === true,
+    ...(a.credit === true && { credit: true }),
   }))
   const categories = list(raw.categories, 'categorías').map((c): Category => ({
     id: str(c?.id, 'categoría'),
@@ -111,23 +126,36 @@ export function parseBackup(text: string): Data {
   const categoryIds = unique(categories, 'categorías')
   const account = (v: unknown) => (check(accountIds.has(v as string), 'cuenta inexistente'), v as string)
 
+  const category = (v: unknown) => (check(categoryIds.has(v as string), 'categoría inexistente'), v as string)
+  const day = (v: unknown) => (check(/^\d{4}-\d{2}-\d{2}$/.test(v as string), 'fecha'), v as string)
+
+  // Las copias anteriores a los gastos fijos no traen esta lista.
+  const fixed = list(raw.fixed ?? [], 'gastos fijos').map((f): Fixed => ({
+    id: str(f?.id, 'gasto fijo'),
+    name: str(f.name, 'nombre de gasto fijo'),
+    amount: positive(f.amount, 'monto'),
+    currency: currency(f.currency),
+    categoryId: category(f.categoryId),
+    date: day(f.date),
+  }))
+  const fixedIds = unique(fixed, 'gastos fijos')
+
   const movements = list(raw.movements, 'movimientos').map((m): Movement => {
     const rates: Rates = {}
     for (const c of FOREIGN) if (m?.rates?.[c] !== undefined) rates[c] = rate(m.rates[c])
-    check(/^\d{4}-\d{2}-\d{2}$/.test(m?.date), 'fecha')
     const base = {
-      id: str(m.id, 'movimiento'),
-      date: m.date as string,
+      id: str(m?.id, 'movimiento'),
+      date: day(m.date),
       createdAt: int(m.createdAt, 'fecha de carga'),
       note: typeof m.note === 'string' ? m.note : '',
       accountId: account(m.accountId),
       rates,
     }
     if (m.type === 'gasto') {
-      check(categoryIds.has(m.categoryId), 'categoría inexistente')
       return {
-        ...base, type: 'gasto', categoryId: m.categoryId, currency: currency(m.currency),
+        ...base, type: 'gasto', categoryId: category(m.categoryId), currency: currency(m.currency),
         amount: positive(m.amount, 'monto'), charged: positive(m.charged, 'monto descontado'),
+        ...(fixedIds.has(m.fixedId) && { fixedId: m.fixedId }),
       }
     }
     if (m.type === 'ingreso') return { ...base, type: 'ingreso', amount: positive(m.amount, 'monto') }
@@ -141,7 +169,7 @@ export function parseBackup(text: string): Data {
     const q = raw.quotes?.[c]
     if (q) quotes[c] = { value: rate(q.value), at: str(q.at, 'cotización'), manual: q.manual === true }
   }
-  return { accounts, categories, movements, quotes }
+  return { accounts, categories, movements, fixed, quotes }
 }
 
 // ---------- CSV ----------
