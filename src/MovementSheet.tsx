@@ -43,6 +43,8 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   const [note, setNote] = useState(old?.note ?? '')
   const [error, setError] = useState('')
   const [newCategory, setNewCategory] = useState(false)
+  // Fijo desde que se abre: reintentar un guardado nunca duplica el movimiento.
+  const [id] = useState(() => old?.id ?? crypto.randomUUID())
   const saving = useRef(false)
 
   const from = type === 'gasto' ? currency : account.currency
@@ -57,7 +59,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
     suggested = Math.round((old.charged * amount) / old.amount)
   const other = !asksOther ? amount : otherText === null ? suggested : parseAmount(otherText, target)
 
-  const build = (id: string, createdAt: number): Movement | null => {
+  const build = (createdAt: number): Movement | null => {
     if (!amount || !other) return null
     const base = { id, createdAt, date, note: note.trim(), accountId, rates }
     if (type === 'gasto') return { ...base, type, categoryId, amount, currency, charged: other }
@@ -66,7 +68,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   }
 
   const others = useMemo(() => balances(state.accounts, movements.filter((m) => m.id !== old?.id)), [state.accounts, movements, old])
-  const draft = build('', 0)
+  const draft = build(0)
   const after = (a: Account) => (others.get(a.id) ?? 0) + (draft ? balances([{ ...a, initial: 0 }], [draft]).get(a.id)! : 0)
   const saldo = after(account)
 
@@ -83,7 +85,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   }
 
   async function submit() {
-    const movement = build(old?.id ?? crypto.randomUUID(), old?.createdAt ?? Date.now())
+    const movement = build(old?.createdAt ?? Date.now())
     const problem =
       !amount ? 'Escribí el monto.'
       : type === 'gasto' && !categoryId ? 'Elegí una categoría.'
