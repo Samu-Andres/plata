@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { balances, balanceText, parseBackup, toBackup, toCsv, total, unpaid, type Account, type Data, type Fixed, type Movement } from './ledger'
+import { balances, balanceText, bothAmounts, parseBackup, toBackup, toCsv, total, unpaid, type Account, type Data, type Fixed, type Movement } from './ledger'
 import { convert } from './money'
 
 const rates = { USD: 1656, USDs: 1746, CLP: 1.6 }
@@ -66,6 +66,23 @@ test('la tarjeta de crédito acumula lo que hay que pagar y no toca el total', (
   const paid = balances(all, [compra, { ...base, id: 'p', type: 'cambio', accountId: 'b', toId: 't', out: 966, in: 966 }])
   expect(balanceText(card, paid.get('t')!)).toBe('US$\u00a00,00')
   expect(paid.get('b')).toBe(50000 - 966)
+})
+
+test('cada cuenta se ve en la moneda elegida y abajo en la otra, sin perder nunca la propia', () => {
+  const see = (currency: Account['currency'], saldo: number, show: 'ARS' | 'USD', over: Partial<Account> = {}, r: object = rates) =>
+    bothAmounts({ ...accounts[0]!, currency, ...over }, saldo, show, r).map((t) => t.replaceAll('\u00a0', ' '))
+  expect(see('USD', 10050, 'ARS')).toEqual(['≈ $ 166.428', 'US$ 100,50'])
+  expect(see('USD', 10050, 'USD')).toEqual(['US$ 100,50', '≈ $ 166.428'])
+  expect(see('USDs', 10000, 'ARS')).toEqual(['≈ $ 174.600', 'USDs 100,00'])
+  expect(see('USDs', 10000, 'USD')).toEqual(['USDs 100,00', '≈ $ 174.600'])
+  expect(see('ARS', 1656000, 'ARS')).toEqual(['$ 16.560', '≈ US$ 10,00'])
+  expect(see('ARS', 1656000, 'USD')).toEqual(['≈ US$ 10,00', '$ 16.560'])
+  expect(see('CLP', 10000, 'ARS')).toEqual(['≈ $ 16.000', 'CLP 10.000'])
+  expect(see('CLP', 10000, 'USD')).toEqual(['≈ US$ 9,66', 'CLP 10.000'])
+  // La tarjeta de crédito muestra la deuda en positivo; en cero no hay nada que aproximar; sin cotización queda la propia.
+  expect(see('USD', -3069, 'ARS', { credit: true })).toEqual(['≈ $ 50.823', 'US$ 30,69'])
+  expect(see('USD', 0, 'ARS', { credit: true })).toEqual(['$ 0', 'US$ 0,00'])
+  expect(see('USD', 10050, 'ARS', {}, {})).toEqual(['US$ 100,50', ''])
 })
 
 test('un gasto fijo queda pagado con su gasto, vuelve si se borra, y viaja en la copia', () => {

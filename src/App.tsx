@@ -5,8 +5,8 @@ import { AccountSheet } from './AccountSheet'
 import { backupDue, exportJson } from './backup'
 import { dayLabel, dueLabel, shortDateTime } from './dates'
 import type { State } from './db'
-import { balances, balanceText, byRecent, FOREIGN, ratesOf, total, unpaid, type Account, type Fixed, type Movement, type Quotes } from './ledger'
-import { convert, format, formatRate } from './money'
+import { balances, balanceText, bothAmounts, byRecent, FOREIGN, ratesOf, total, unpaid, type Account, type Fixed, type Movement, type Quotes } from './ledger'
+import { format, formatRate } from './money'
 import { MovementSheet } from './MovementSheet'
 import { InstallNotice, Onboarding } from './Onboarding'
 import { QuotesSheet } from './QuotesSheet'
@@ -123,7 +123,7 @@ function Home({ store }: { store: Store }) {
 
           <section aria-label="Cuentas" className="mt-4 grid grid-cols-2 gap-2.5">
             {active.map((a) => {
-              const inPesos = a.currency === 'ARS' || a.credit ? null : convert(saldos.get(a.id) ?? 0, a.currency, 'ARS', rates)
+              const [main, other] = bothAmounts(a, saldos.get(a.id) ?? 0, totalIn, rates)
               const selected = accountFilter === a.id
               return (
                 <button
@@ -139,8 +139,8 @@ function Home({ store }: { store: Store }) {
                 >
                   <span className="w-full truncate text-sm font-medium">{a.name}</span>
                   <span className="w-full">
-                    <BigMoney text={saldo(a)} max="1.25rem" />
-                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{a.credit ? 'a pagar' : inPesos ? `≈ ${format(Math.round(inPesos / 100) * 100, 'ARS')}` : ''}</span>
+                    <BigMoney text={main} max="1.25rem" />
+                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{a.credit && 'a pagar '}<span className="inline-block">{other}</span></span>
                   </span>
                 </button>
               )
