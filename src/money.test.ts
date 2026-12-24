@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { convert, format, parseAmount, parseRate, plainAmount, rateLabel, tidyAmount, toInput } from './money'
+import { convert, editAmount, format, parseAmount, parseRate, plainAmount, rateLabel, tidyAmount, toInput } from './money'
 
 const rates = { USD: 1658.3, USDs: 1746, CLP: 1.6049 }
 const plain = (s: string) => s.replace(/\u00a0/g, ' ')
@@ -65,4 +65,15 @@ test('entiende montos pegados y muestra la cotización de la moneda más fuerte'
   expect(tidyAmount(plainAmount('$ 12.500'), 2)).toBe('12.500')
   expect(plain(rateLabel(20000, 'USD', 33120000, 'ARS'))).toBe('1 USD = $ 1.656,00')
   expect(plain(rateLabel(20000, 'CLP', 1974, 'USD'))).toBe('1 USD = CLP 1.013,17')
+})
+
+test('el punto del teclado es coma, venga solo o con más texto', () => {
+  const type = (keys: string) => [...keys].reduce((text, key) => editAmount(text + key, text.length + 1, key, 2), '')
+  expect(type('500.00')).toBe('500,00')
+  expect(type('12500,5')).toBe('12.500,5')
+  expect(type('1234567.89')).toBe('1.234.567,89')
+  expect(editAmount('500.00', 6, '500.00', 2)).toBe('500,00')
+  expect(editAmount('500.00', 6, null, 2)).toBe('500,00')
+  expect(editAmount('12.500.000', 10, null, 2)).toBe('12.500.000')
+  expect(editAmount('12.50', 5, '', 2)).toBe('1.250')
 })

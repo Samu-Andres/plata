@@ -65,8 +65,22 @@ export function convert(minor: number, from: Currency, to: Currency, rates: Rate
   return Math.round(((minor / 10 ** DECIMALS[from]) * a * 10 ** DECIMALS[to]) / b)
 }
 
-/** Texto pegado de otro lado ("12,500.50", "$ 12500.5") -> entero y coma decimal. */
-export const plainAmount = (text: string) => split(text).filter(Boolean).join(',')
+/** Texto de otro lado ("12,500.50", "$ 12500.5") -> entero y coma decimal. */
+export function plainAmount(text: string) {
+  const [int, frac] = split(text)
+  return frac ? `${int},${frac}` : int
+}
+
+/**
+ * Un cambio en un campo de monto -> texto con miles agrupados.
+ * `inserted` es lo que entró en ese cambio: una tecla, varias juntas (dictado, autocompletar) o null si no se sabe.
+ */
+export function editAmount(text: string, caret: number, inserted: string | null, decimals: number) {
+  // El punto del teclado es coma decimal; los puntos que ya estaban son de miles.
+  if (inserted === null) text = plainAmount(text)
+  else if (inserted) text = text.slice(0, caret - inserted.length) + (/^[.,]$/.test(inserted) ? ',' : plainAmount(inserted)) + text.slice(caret)
+  return tidyAmount(text, decimals)
+}
 
 /** Cotización entre dos montos, siempre "1 de la moneda más fuerte = tanto de la otra". */
 export function rateLabel(a: number, from: Currency, b: number, to: Currency) {
