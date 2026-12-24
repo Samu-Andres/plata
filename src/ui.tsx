@@ -88,8 +88,9 @@ export function Sheet({ title, onClose, end, footer, onSubmit, children }: {
           <div className="text-center font-semibold">{title}</div>
           <div className="justify-self-end">{end}</div>
         </header>
+        {/* relative: sin eso, los inputs sr-only (absolutos) se salen del scroll y agrandan la hoja. */}
         {/* Con el teclado de iOS y su barra quedan unos 480 px: se ajusta para que monto, categorías y cuentas entren juntos. */}
-        <div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-2 in-[.keyboard]:space-y-2 in-[.keyboard]:pt-0">{children}</div>
+        <div className="relative min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-2 in-[.keyboard]:space-y-2 in-[.keyboard]:pt-0">{children}</div>
         {footer && (
           <footer className="space-y-2 border-t border-line px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] in-[.keyboard]:pb-2">{footer}</footer>
         )}
