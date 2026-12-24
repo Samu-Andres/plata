@@ -74,8 +74,8 @@ export function InstallNotice() {
   if (!ios || matchMedia('(display-mode: standalone)').matches) return null
   return (
     <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
-      <strong className="font-semibold">Primero instalala.</strong> En Safari tocá Compartir → “Agregar a inicio” y abrila desde el ícono. Lo que cargues acá en
-      Safari no pasa a la app instalada, y Safari puede borrarlo.
+      <strong className="font-semibold">Primero instalala.</strong> En Safari tocá Compartir (si no lo ves, está en el botón ≡ de la barra) → “Ver más” → “Agregar a
+      Inicio”, y abrila desde el ícono. Lo que cargues acá en Safari no pasa a la app instalada, y Safari puede borrarlo.
     </p>
   )
 }
