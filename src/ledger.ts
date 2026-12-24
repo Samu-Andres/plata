@@ -51,13 +51,37 @@ export function balances(accounts: Account[], movements: Movement[]) {
   return result
 }
 
-/** En una tarjeta de crédito se muestra lo que hay que pagar, sin signo menos. */
-export const balanceText = (a: Account, saldo: number) => format(a.credit ? -saldo : saldo, a.currency)
+/** Lo que hay que pagar de una tarjeta de crédito, un texto por cada moneda en que se anotó: sin convertir, para leer lo mismo que se escribió. */
+export function owed(card: Account, accounts: Account[], movements: Movement[]): string[] {
+  const due = new Map<Currency, number>()
+  const add = (c: Currency, amount: number) => due.set(c, (due.get(c) ?? 0) + amount)
+  const own = movements.filter((m) => m.accountId === card.id || (m.type === 'cambio' && m.toId === card.id))
+  for (const m of own.sort((a, b) => byRecent(b, a))) {
+    if (m.type === 'gasto') add(m.currency, m.amount)
+    else if (m.type === 'ingreso') add(card.currency, -m.amount)
+    else if (m.accountId === card.id) add(card.currency, m.out)
+    else {
+      // Un pago baja lo anotado en la moneda con la que se pagó; si no hay nada en esa, baja lo de la tarjeta.
+      const paid = accounts.find((a) => a.id === m.accountId)!.currency
+      if (paid !== card.currency && (due.get(paid) ?? 0) > 0) add(paid, -m.out)
+      else add(card.currency, -m.in)
+    }
+    // Si lo pagado ya cubre todo, no queda una moneda contra otra: solo lo que sobró.
+    const left = [...due].map(([c, n]) => (n ? convert(n, c, card.currency, m.rates) : 0))
+    const sum = left.reduce<number>((s, n) => s + (n ?? NaN), 0)
+    if (sum <= 0 && [...due.values()].some((n) => n < 0)) {
+      due.clear()
+      add(card.currency, sum)
+    }
+  }
+  const [first, ...rest] = [...due].filter(([, n]) => n).sort(([, a], [, b]) => Math.sign(b) - Math.sign(a))
+  if (!first) return [format(0, card.currency)]
+  return [format(first[1], first[0]), ...rest.map(([c, n]) => `${n < 0 ? '-' : '+'}\u00a0${format(Math.abs(n), c)}`)]
+}
 
-/** Un saldo en la moneda elegida y, en segundo lugar, en la otra. Si la cuenta es de una tercera moneda, el segundo es el suyo. Una tarjeta de crédito no se convierte. */
+/** Un saldo en la moneda elegida y, en segundo lugar, en la otra. Si la cuenta es de una tercera moneda, el segundo es el suyo. */
 export function bothAmounts(a: Account, saldo: number, show: 'ARS' | 'USD', rates: Rates): [main: string, other: string] {
-  const own = balanceText(a, saldo)
-  if (a.credit) return [own, 'a pagar']
+  const own = format(saldo, a.currency)
   // USDs también es dólar: se muestra tal cual, no convertido a USD.
   const ownFirst = a.currency === show || (show === 'USD' && a.currency === 'USDs')
   const to = !ownFirst ? show : show === 'USD' ? 'ARS' : 'USD'

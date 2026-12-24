@@ -139,10 +139,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 function Row({ icon, end, onClick, children }: { icon?: ReactNode; end?: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" className="flex min-h-12 w-full items-center gap-3 px-4 text-left active:bg-line" onClick={onClick}>
+    <button type="button" className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left active:bg-line" onClick={onClick}>
       {icon && <span className="grid w-5 place-items-center">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {end && <span className="text-muted tabular-nums">{end}</span>}
+      {end && <span className="max-w-1/2 text-right text-muted tabular-nums">{end}</span>}
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </button>
   )

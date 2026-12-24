@@ -5,7 +5,7 @@ import { AccountSheet } from './AccountSheet'
 import { backupDue, exportJson } from './backup'
 import { dayLabel, dueLabel, shortDateTime } from './dates'
 import type { State } from './db'
-import { balances, balanceText, bothAmounts, byRecent, FOREIGN, ratesOf, total, unpaid, type Account, type Fixed, type Movement, type Quotes } from './ledger'
+import { balances, bothAmounts, byRecent, FOREIGN, owed, ratesOf, total, unpaid, type Account, type Fixed, type Movement, type Quotes } from './ledger'
 import { format, formatRate } from './money'
 import { MovementSheet } from './MovementSheet'
 import { InstallNotice, Onboarding } from './Onboarding'
@@ -41,7 +41,7 @@ function Home({ store }: { store: Store }) {
   const [backupLater, setBackupLater] = useState(false)
 
   const saldos = useMemo(() => balances(accounts, movements), [accounts, movements])
-  const saldo = (a: Account) => balanceText(a, saldos.get(a.id) ?? 0)
+  const saldo = (a: Account) => (a.credit ? owed(a, accounts, movements).join(' ') : format(saldos.get(a.id) ?? 0, a.currency))
   const rates = ratesOf(quotes)
   const active = accounts.filter((a) => !a.archived)
   const totalIn = prefs.totalIn ?? 'ARS'
@@ -123,7 +123,7 @@ function Home({ store }: { store: Store }) {
 
           <section aria-label="Cuentas" className="mt-4 grid grid-cols-2 gap-2.5">
             {active.map((a) => {
-              const [main, other] = bothAmounts(a, saldos.get(a.id) ?? 0, totalIn, rates)
+              const [main, ...other] = a.credit ? [...owed(a, accounts, movements), 'a pagar'] : bothAmounts(a, saldos.get(a.id) ?? 0, totalIn, rates)
               const selected = accountFilter === a.id
               return (
                 <button
@@ -139,8 +139,8 @@ function Home({ store }: { store: Store }) {
                 >
                   <span className="w-full truncate text-sm font-medium">{a.name}</span>
                   <span className="w-full">
-                    <BigMoney text={main} max="1.25rem" />
-                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{other}</span>
+                    <BigMoney text={main!} max="1.25rem" />
+                    <span className="block min-h-5 text-sm tabular-nums opacity-85">{other.join(' ')}</span>
                   </span>
                 </button>
               )

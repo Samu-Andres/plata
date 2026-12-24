@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { balances, balanceText, bothAmounts, parseBackup, toBackup, toCsv, total, unpaid, type Account, type Data, type Fixed, type Movement } from './ledger'
+import { balances, bothAmounts, owed, parseBackup, toBackup, toCsv, total, unpaid, type Account, type Data, type Fixed, type Movement } from './ledger'
 import { convert } from './money'
 
 const rates = { USD: 1656, USDs: 1746, CLP: 1.6 }
@@ -58,19 +58,19 @@ test('la tarjeta de crédito acumula lo que hay que pagar y no toca el total', (
   const all = [...accounts, card]
   const compra = gasto({ id: 't1', accountId: 't', amount: 10000, currency: 'CLP', charged: convert(10000, 'CLP', 'USD', rates)! })
   const before = total(all, balances(all, []), 'ARS', rates)
-  const owed = balances(all, [compra])
-  expect(balanceText(card, owed.get('t')!)).toBe('US$\u00a09,66')
-  expect(total(all, owed, 'ARS', rates)).toEqual(before)
+  const spent = balances(all, [compra])
+  expect(spent.get('t')).toBe(-966)
+  expect(total(all, spent, 'ARS', rates)).toEqual(before)
 
   // Pagarla es un cambio desde otra cuenta: baja la deuda y baja la plata.
   const paid = balances(all, [compra, { ...base, id: 'p', type: 'cambio', accountId: 'b', toId: 't', out: 966, in: 966 }])
-  expect(balanceText(card, paid.get('t')!)).toBe('US$\u00a00,00')
+  expect(paid.get('t')).toBe(0)
   expect(paid.get('b')).toBe(50000 - 966)
 })
 
 test('cada cuenta se ve en la moneda elegida y abajo en la otra, sin perder nunca la propia', () => {
-  const see = (currency: Account['currency'], saldo: number, show: 'ARS' | 'USD', over: Partial<Account> = {}, r: object = rates) =>
-    bothAmounts({ ...accounts[0]!, currency, ...over }, saldo, show, r).map((t) => t.replaceAll('\u00a0', ' '))
+  const see = (currency: Account['currency'], saldo: number, show: 'ARS' | 'USD', r: object = rates) =>
+    bothAmounts({ ...accounts[0]!, currency }, saldo, show, r).map((t) => t.replaceAll('\u00a0', ' '))
   expect(see('USD', 10050, 'ARS')).toEqual(['≈ $ 166.428', 'US$ 100,50'])
   expect(see('USD', 10050, 'USD')).toEqual(['US$ 100,50', '≈ $ 166.428'])
   expect(see('USDs', 10000, 'ARS')).toEqual(['≈ $ 174.600', 'USDs 100,00'])
@@ -79,11 +79,32 @@ test('cada cuenta se ve en la moneda elegida y abajo en la otra, sin perder nunc
   expect(see('ARS', 1656000, 'USD')).toEqual(['≈ US$ 10,00', '$ 16.560'])
   expect(see('CLP', 10000, 'ARS')).toEqual(['≈ $ 16.000', 'CLP 10.000'])
   expect(see('CLP', 10000, 'USD')).toEqual(['≈ US$ 9,66', 'CLP 10.000'])
-  // La tarjeta de crédito muestra solo lo anotado, sin convertir; sin cotización queda la moneda propia.
-  expect(see('USD', -3069, 'ARS', { credit: true })).toEqual(['US$ 30,69', 'a pagar'])
-  expect(see('USD', -3069, 'USD', { credit: true })).toEqual(['US$ 30,69', 'a pagar'])
   expect(see('USD', 0, 'ARS')).toEqual(['$ 0', 'US$ 0,00'])
-  expect(see('USD', 10050, 'ARS', {}, {})).toEqual(['US$ 100,50', ''])
+  expect(see('USD', 10050, 'ARS', {})).toEqual(['US$ 100,50', ''])
+})
+
+test('lo que se debe de la tarjeta se lee como se anotó, y pagarlo lo baja', () => {
+  const card: Account = { ...accounts[1]!, id: 't', initial: 0, credit: true }
+  const see = (...movements: Movement[]) => owed(card, [...accounts, card], movements).join(' ').replaceAll('\u00a0', ' ')
+  const pesos = gasto({ id: '1', createdAt: 1, accountId: 't', amount: 2300000, charged: 1389 })
+  const dolares = gasto({ id: '2', createdAt: 2, accountId: 't', amount: 3069, currency: 'USD', charged: 3069 })
+  const pago = (accountId: string, out: number, entra: number): Movement => ({ ...base, id: '3', createdAt: 3, type: 'cambio', accountId, toId: 't', out, in: entra })
+
+  expect(see()).toBe('US$ 0,00')
+  expect(see(pesos)).toBe('$ 23.000')
+  expect(see(pesos, dolares)).toBe('$ 23.000 + US$ 30,69')
+  expect(see(pesos, dolares, gasto({ id: 'x' }))).toBe('$ 23.000 + US$ 30,69')
+  // Pagar con pesos baja los pesos, aunque el dólar haya cambiado; con dólares (o dólar digital), los dólares.
+  expect(see(pesos, dolares, pago('e', 2300000, 1450))).toBe('US$ 30,69')
+  expect(see(pesos, dolares, pago('e', 1000000, 604))).toBe('$ 13.000 + US$ 30,69')
+  expect(see(pesos, dolares, pago('b', 3069, 3069))).toBe('$ 23.000')
+  expect(see(pesos, dolares, pago('a', 2911, 3069))).toBe('$ 23.000')
+  expect(see(pesos, pago('b', 500, 500))).toBe('$ 23.000 - US$ 5,00')
+  // Todo pagado en dólares queda en cero, y lo que se compra después arranca limpio. El orden de la lista no importa.
+  expect(see(pesos, dolares, pago('b', 4458, 4458))).toBe('US$ 0,00')
+  expect(see({ ...pesos, id: '4', createdAt: 4 }, pago('b', 4458, 4458), dolares, pesos)).toBe('$ 23.000')
+  // Lo pagado de más no se pierde.
+  expect(see(dolares, pago('b', 4000, 4000), { ...pesos, createdAt: 4 })).toBe('$ 23.000 - US$ 9,31')
 })
 
 test('un gasto fijo queda pagado con su gasto, vuelve si se borra, y viaja en la copia', () => {

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CategorySheet } from './CategorySheet'
 import { isoDate } from './dates'
-import { balances, balanceText, ratesOf, type Account, type Fixed, type Movement } from './ledger'
-import { convert, CURRENCIES, DECIMALS, parseAmount, rateLabel, toInput, type Currency } from './money'
+import { balances, owed, ratesOf, type Account, type Fixed, type Movement } from './ledger'
+import { convert, CURRENCIES, DECIMALS, format, parseAmount, rateLabel, toInput, type Currency } from './money'
 import type { Store } from './store'
 import { AmountInput, button, CategoryIcon, cx, Field, field, Sheet } from './ui'
 
@@ -70,10 +70,13 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
     return to ? { ...base, type, toId: to.id, out: amount, in: other } : null
   }
 
-  const others = useMemo(() => balances(state.accounts, movements.filter((m) => m.id !== old?.id)), [state.accounts, movements, old])
-  const draft = build(0)
+  const rest = useMemo(() => movements.filter((m) => m.id !== old?.id), [movements, old])
+  const others = useMemo(() => balances(state.accounts, rest), [state.accounts, rest])
+  // Infinity: lo nuevo va después de todo lo de ese día.
+  const draft = build(old?.createdAt ?? Infinity)
   const after = (a: Account) => (others.get(a.id) ?? 0) + (draft ? balances([{ ...a, initial: 0 }], [draft]).get(a.id)! : 0)
   const saldo = after(account)
+  const text = (a: Account) => (a.credit ? owed(a, state.accounts, draft ? [...rest, draft] : rest).join(' ') : format(after(a), a.currency))
   const takes = account.credit ? 'se suma a' : 'se descuenta de'
 
   function pickAccount(id: string) {
@@ -145,8 +148,8 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
         <>
           <p role="alert" className="text-sm font-medium text-danger empty:hidden">{error}</p>
           <p className={cx('text-sm', saldo < 0 && !account.credit ? 'font-medium text-danger' : 'text-muted')}>
-            {account.name} {account.credit ? 'a pagar:' : !draft ? 'tiene' : saldo < 0 ? 'queda en negativo:' : 'queda en'} <span className="tabular-nums">{balanceText(account, saldo)}</span>
-            {type === 'cambio' && to && <> · {to.name} {to.credit && 'a pagar: '}<span className="tabular-nums">{balanceText(to, after(to))}</span></>}
+            {account.name} {account.credit ? 'a pagar:' : !draft ? 'tiene' : saldo < 0 ? 'queda en negativo:' : 'queda en'} <span className="tabular-nums">{text(account)}</span>
+            {type === 'cambio' && to && <> · {to.name} {to.credit && 'a pagar: '}<span className="tabular-nums">{text(to)}</span></>}
           </p>
           <button type="submit" className={cx(button.primary, 'w-full')}>Guardar</button>
         </>
