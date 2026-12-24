@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { convert, format, parseAmount, parseRate, tidyAmount, toInput } from './money'
+import { convert, format, parseAmount, parseRate, plainAmount, rateLabel, tidyAmount, toInput } from './money'
 
 const rates = { USD: 1658.3, USDs: 1746, CLP: 1.6049 }
 const plain = (s: string) => s.replace(/\u00a0/g, ' ')
@@ -57,4 +57,12 @@ test('lee cotizaciones con coma o punto', () => {
   expect(parseRate('1.6049')).toBe(1.6049)
   expect(parseRate('0')).toBeNull()
   expect(parseRate('x')).toBeNull()
+})
+
+test('entiende montos pegados y muestra la cotización de la moneda más fuerte', () => {
+  expect(tidyAmount(plainAmount('US$ 12,500.50'), 2)).toBe('12.500,50')
+  expect(tidyAmount(plainAmount('12500.5'), 2)).toBe('12.500,5')
+  expect(tidyAmount(plainAmount('$ 12.500'), 2)).toBe('12.500')
+  expect(plain(rateLabel(20000, 'USD', 33120000, 'ARS'))).toBe('1 USD = $ 1.656,00')
+  expect(plain(rateLabel(20000, 'CLP', 1974, 'USD'))).toBe('1 USD = CLP 1.013,17')
 })

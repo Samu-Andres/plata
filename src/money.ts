@@ -64,3 +64,16 @@ export function convert(minor: number, from: Currency, to: Currency, rates: Rate
   if (!a || !b) return null
   return Math.round(((minor / 10 ** DECIMALS[from]) * a * 10 ** DECIMALS[to]) / b)
 }
+
+/** Texto pegado de otro lado ("12,500.50", "$ 12500.5") -> entero y coma decimal. */
+export const plainAmount = (text: string) => split(text).filter(Boolean).join(',')
+
+/** Cotización entre dos montos, siempre "1 de la moneda más fuerte = tanto de la otra". */
+export function rateLabel(a: number, from: Currency, b: number, to: Currency) {
+  const ratio = a / 10 ** DECIMALS[from] / (b / 10 ** DECIMALS[to])
+  const [strong, weak, value] = ratio >= 1 ? [to, from, ratio] : [from, to, 1 / ratio]
+  return `1 ${strong} = ${SYMBOL[weak]}\u00a0${formatRate(value)}`
+}
+
+export const formatRate = (value: number) =>
+  value.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: value < 10 ? 4 : 2 })
