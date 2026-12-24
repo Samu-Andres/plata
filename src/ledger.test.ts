@@ -90,7 +90,7 @@ test('lo que se debe de la tarjeta se lee como se anotó, y pagarlo lo baja', ()
   const dolares = gasto({ id: '2', createdAt: 2, accountId: 't', amount: 3069, currency: 'USD', charged: 3069 })
   const pago = (accountId: string, out: number, entra: number): Movement => ({ ...base, id: '3', createdAt: 3, type: 'cambio', accountId, toId: 't', out, in: entra })
 
-  expect(see()).toBe('US$ 0,00')
+  expect(see()).toBe('$ 0')
   expect(see(pesos)).toBe('$ 23.000')
   expect(see(pesos, dolares)).toBe('$ 23.000 + US$ 30,69')
   expect(see(pesos, dolares, gasto({ id: 'x' }))).toBe('$ 23.000 + US$ 30,69')
@@ -101,8 +101,13 @@ test('lo que se debe de la tarjeta se lee como se anotó, y pagarlo lo baja', ()
   expect(see(pesos, dolares, pago('a', 2911, 3069))).toBe('$ 23.000')
   expect(see(pesos, pago('b', 500, 500))).toBe('$ 23.000 - US$ 5,00')
   // Todo pagado en dólares queda en cero, y lo que se compra después arranca limpio. El orden de la lista no importa.
-  expect(see(pesos, dolares, pago('b', 4458, 4458))).toBe('US$ 0,00')
+  expect(see(pesos, dolares, pago('b', 4458, 4458))).toBe('$ 0')
   expect(see({ ...pesos, id: '4', createdAt: 4 }, pago('b', 4458, 4458), dolares, pesos)).toBe('$ 23.000')
+  // Da lo mismo si la tarjeta se creó en pesos.
+  const enPesos: Account = { ...card, currency: 'ARS' }
+  const lista = [{ ...pesos, charged: 2300000 }, { ...dolares, charged: 5082264 }, pago('b', 3069, 5082264)] as Movement[]
+  expect(owed(enPesos, [...accounts, enPesos], lista.slice(0, 2)).join(' ').replaceAll('\u00a0', ' ')).toBe('$ 23.000 + US$ 30,69')
+  expect(owed(enPesos, [...accounts, enPesos], lista).join(' ').replaceAll('\u00a0', ' ')).toBe('$ 23.000')
   // Lo pagado de más no se pierde.
   expect(see(dolares, pago('b', 4000, 4000), { ...pesos, createdAt: 4 })).toBe('$ 23.000 - US$ 9,31')
 })

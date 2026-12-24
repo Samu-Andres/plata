@@ -8,6 +8,8 @@ import type { Store } from './store'
 import { AmountInput, button, CategoryIcon, cx, Field, field, Sheet } from './ui'
 
 const TITLE = { gasto: 'Gasto', ingreso: 'Ingreso', cambio: 'Cambio' }
+/** Con tarjeta de crédito se arranca en pesos, aunque la cuenta esté en dólares: USD se elige a mano. */
+const startIn = (a: Account, currency: Currency) => (a.credit && currency === 'USD' ? 'ARS' : currency)
 const editable = (minor: number, currency: Currency) => toInput(minor, currency).replace(/,00$/, '')
 
 export function MovementSheet({ store: { state, save }, movement: old, pay, onClose, onDelete, onQuotes }: {
@@ -31,7 +33,7 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
   const to = byId(toId)
 
   const [currency, setCurrency] = useState<Currency>(
-    old?.type === 'gasto' ? old.currency : pay ? pay.currency : (accountId === prefs.lastAccountId && prefs.lastCurrency) || account.currency,
+    old?.type === 'gasto' ? old.currency : pay ? pay.currency : startIn(account, (accountId === prefs.lastAccountId && prefs.lastCurrency) || account.currency),
   )
   const [currencyChosen, setCurrencyChosen] = useState(!!(old || pay))
   const [amountText, setAmountText] = useState(() => {
@@ -51,7 +53,7 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
 
   const from = type === 'gasto' ? currency : account.currency
   const target = type === 'cambio' && to ? to.currency : account.currency
-  const asksOther = type === 'cambio' || from !== target
+  const differs = type === 'cambio' || from !== target
   const rates = old?.rates ?? ratesOf(state.quotes)
   const amount = parseAmount(amountText, from)
 
@@ -59,7 +61,9 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
   // Al editar solo el monto se mantiene la cotización real que ya tenía ese gasto.
   if (amount && old?.type === 'gasto' && type === 'gasto' && currency === old.currency && accountId === old.accountId)
     suggested = Math.round((old.charged * amount) / old.amount)
-  const other = !asksOther ? amount : otherText === null ? suggested : parseAmount(otherText, target)
+  const other = !differs ? amount : otherText === null ? suggested : parseAmount(otherText, target)
+  // Lo que se debe de la tarjeta se lee como se anotó: el equivalente solo se pide si no se puede calcular.
+  const asksOther = differs && (type === 'cambio' || !account.credit || (!!amount && !suggested))
 
   const build = (createdAt: number): Movement | null => {
     if (!amount || !other) return null
@@ -83,7 +87,7 @@ export function MovementSheet({ store: { state, save }, movement: old, pay, onCl
     if (id === toId) setToId(accountId)
     setAccountId(id)
     setOtherText(null)
-    if (!currencyChosen) setCurrency(byId(id)!.currency)
+    if (!currencyChosen) setCurrency(startIn(byId(id)!, byId(id)!.currency))
   }
   function pickTo(id: string) {
     if (id === accountId) return pickAccount(toId!)

@@ -75,7 +75,7 @@ export function owed(card: Account, accounts: Account[], movements: Movement[]):
     }
   }
   const [first, ...rest] = [...due].filter(([, n]) => n).sort(([, a], [, b]) => Math.sign(b) - Math.sign(a))
-  if (!first) return [format(0, card.currency)]
+  if (!first) return [format(0, 'ARS')]
   return [format(first[1], first[0]), ...rest.map(([c, n]) => `${n < 0 ? '-' : '+'}\u00a0${format(Math.abs(n), c)}`)]
 }
 

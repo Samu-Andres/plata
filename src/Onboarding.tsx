@@ -11,7 +11,7 @@ const SUGGESTED: { name: string; currency: Currency; credit?: boolean }[] = [
   { name: 'Prex', currency: 'USD' },
   { name: 'Efectivo pesos', currency: 'ARS' },
   { name: 'Efectivo Chile', currency: 'CLP' },
-  { name: 'Tarjeta Black', currency: 'USD', credit: true },
+  { name: 'Tarjeta Black', currency: 'ARS', credit: true },
 ]
 
 export function Onboarding({ store }: { store: Store }) {
