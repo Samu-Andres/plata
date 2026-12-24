@@ -139,9 +139,8 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
         <>
           <p role="alert" className="text-sm font-medium text-danger empty:hidden">{error}</p>
           <p className={cx('text-sm', saldo < 0 ? 'font-medium text-danger' : 'text-muted')}>
-            {account.name} {draft ? 'queda en' : 'tiene'} <span className="tabular-nums">{format(saldo, account.currency)}</span>
+            {account.name} {!draft ? 'tiene' : saldo < 0 ? 'queda en negativo:' : 'queda en'} <span className="tabular-nums">{format(saldo, account.currency)}</span>
             {type === 'cambio' && to && <> · {to.name} <span className="tabular-nums">{format(after(to), to.currency)}</span></>}
-            {draft && saldo < 0 && '. Podés guardarlo igual.'}
           </p>
           <button type="submit" className={cx(button.primary, 'w-full')}>Guardar</button>
         </>
@@ -207,7 +206,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
           label={type === 'cambio' ? `Cuánto entra (${target})` : `Se descuenta de ${account.name} (${target})`}
           hint={
             amount && other ? (
-              <span className="tabular-nums">{rateLabel(amount, from, other, target)}{otherText === null ? ' · sugerido, corregilo con el valor real' : ''}</span>
+              <span className="tabular-nums">{rateLabel(amount, from, other, target)}{otherText === null ? ' · sugerido, podés corregirlo' : ''}</span>
             ) : amount && suggested === null && otherText === null ? (
               <>No hay cotización guardada: escribí el monto real o <button type="button" className="min-h-11 font-medium text-ink underline" onClick={onQuotes}>cargá la cotización</button>.</>
             ) : undefined

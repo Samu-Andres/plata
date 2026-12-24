@@ -101,6 +101,11 @@
   }
 }
 
+/* Fuera de las capas para ganarle a las utilidades. El teclado ya tapa la barra de inicio: ese margen se usa para mostrar más. */
+.keyboard .sheet footer {
+  padding-bottom: 0.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 0.01ms !important;

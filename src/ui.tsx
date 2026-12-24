@@ -140,13 +140,16 @@ export function AmountInput({ value, onValue, decimals, ...props }: Omit<Compone
   )
 }
 
-/** Número protagonista: los centavos van más chicos. */
-export function BigMoney({ text, className }: { text: string; className?: string }) {
+/** Número protagonista: centavos más chicos, y se achica para entrar entero. Un saldo nunca se corta con "…". */
+export function BigMoney({ text, max }: { text: string; max: string }) {
   const [int, cents] = text.split(',')
   return (
-    <span className={cx('font-semibold tracking-tight tabular-nums', className)}>
-      {int}
-      {cents && <span className="text-[0.6em] opacity-70">,{cents}</span>}
+    <span className="@container block font-semibold tracking-tight whitespace-nowrap tabular-nums">
+      {/* 0.58em: ancho promedio por carácter */}
+      <span className="block leading-tight" style={{ fontSize: `min(${max}, ${100 / (text.length * 0.58)}cqi)` }}>
+        {int}
+        {cents && <span className="text-[0.6em] opacity-70">,{cents}</span>}
+      </span>
     </span>
   )
 }

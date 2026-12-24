@@ -95,10 +95,10 @@ function Home({ store }: { store: Store }) {
               </div>
             </div>
             {sum.value !== null ? (
-              <BigMoney text={format(sum.value, totalIn)} className="mt-1 block text-[clamp(2rem,11.5vw,3.25rem)] leading-tight md:text-5xl" />
+              <div className="mt-1"><BigMoney text={format(sum.value, totalIn)} max="3rem" /></div>
             ) : (
               <p className="mt-2 text-lg">
-                Falta la cotización de {sum.missing.join(' y ')}.{' '}
+                Falta la cotización de {new Intl.ListFormat('es').format(sum.missing)}.{' '}
                 <button type="button" className="min-h-11 font-semibold underline" onClick={() => setQuotesOpen(true)}>Escribirla</button>
               </p>
             )}
@@ -122,7 +122,6 @@ function Home({ store }: { store: Store }) {
 
           <section aria-label="Cuentas" className="mt-4 grid grid-cols-2 gap-2.5">
             {active.map((a) => {
-              const text = saldo(a)
               const inPesos = a.currency === 'ARS' ? null : convert(saldos.get(a.id) ?? 0, a.currency, 'ARS', rates)
               const selected = accountFilter === a.id
               return (
@@ -139,7 +138,7 @@ function Home({ store }: { store: Store }) {
                 >
                   <span className="w-full truncate text-sm font-medium">{a.name}</span>
                   <span className="w-full">
-                    <BigMoney text={text} className={cx('block truncate', text.length > 13 ? 'text-base' : 'text-xl')} />
+                    <BigMoney text={saldo(a)} max="1.25rem" />
                     <span className="block min-h-5 text-sm tabular-nums opacity-85">{inPesos ? `≈ ${format(Math.round(inPesos / 100) * 100, 'ARS')}` : ''}</span>
                   </span>
                 </button>
@@ -152,8 +151,8 @@ function Home({ store }: { store: Store }) {
         <main className="mt-7 md:mt-0">
           <h2 className="text-lg font-semibold">Movimientos</h2>
           <div className="mt-2 grid grid-cols-2 gap-2.5">
-            <Filter label="Filtrar por cuenta" all="Todas las cuentas" value={accountFilter} options={accounts} onPick={(id) => { setAccountFilter(id); setLimit(PAGE) }} />
-            <Filter label="Filtrar por categoría" all="Todas las categorías" value={categoryFilter} options={categories} onPick={(id) => { setCategoryFilter(id); setLimit(PAGE) }} />
+            <Filter label="Filtrar por cuenta" all="Cuenta: todas" value={accountFilter} options={accounts} onPick={(id) => { setAccountFilter(id); setLimit(PAGE) }} />
+            <Filter label="Filtrar por categoría" all="Categoría: todas" value={categoryFilter} options={categories} onPick={(id) => { setCategoryFilter(id); setLimit(PAGE) }} />
           </div>
 
           {!shown.length && (

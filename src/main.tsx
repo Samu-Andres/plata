@@ -8,6 +8,7 @@ const viewport = window.visualViewport
 const sync = () => {
   document.documentElement.style.setProperty('--vv-height', `${viewport!.height}px`)
   document.documentElement.style.setProperty('--vv-top', `${viewport!.offsetTop}px`)
+  document.documentElement.classList.toggle('keyboard', viewport!.height < document.documentElement.clientHeight - 150)
 }
 if (viewport) {
   sync()
