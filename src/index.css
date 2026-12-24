@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f3f1;
+  --surface: #ffffff;
+  --ink: #16191b;
+  --muted: #5a6266;
+  --line: #dcdfdb;
+  --danger: #b3261e;
+  --ok: #17694a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121416;
+    --surface: #1d2023;
+    --ink: #f1f3f2;
+    --muted: #a0a8ac;
+    --line: #30353a;
+    --danger: #ff9088;
+    --ok: #74d9a9;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  /* Amarillo de línea de ruta: solo para la acción principal, siempre con texto oscuro. */
+  --color-signal: #ffc629;
+  --color-asphalt: #16191b;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    overscroll-behavior-y: none;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}

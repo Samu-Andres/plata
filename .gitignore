@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+*.local
+.claude/settings.local.json
+# copias exportadas desde la app: tienen saldos reales
+plata-*.json
+plata-*.csv
