@@ -200,7 +200,7 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
         </fieldset>
       )}
 
-      <AccountPicker label={type === 'gasto' ? 'Pagué con' : type === 'ingreso' ? 'Entra en' : 'Sale de'} name="cuenta" accounts={accounts} value={accountId} onPick={pickAccount} />
+      <AccountPicker label={type === 'gasto' ? 'Pagué con' : type === 'ingreso' ? 'Entra en' : 'Sale de'} compact={type === 'gasto'} name="cuenta" accounts={accounts} value={accountId} onPick={pickAccount} />
       {type === 'cambio' && <AccountPicker label="Entra en" name="destino" accounts={accounts} value={toId} onPick={pickTo} />}
 
       {asksOther && (
@@ -236,16 +236,18 @@ export function MovementSheet({ store: { state, save }, movement: old, onClose, 
   )
 }
 
-function AccountPicker({ label, name, accounts, value, onPick }: {
+function AccountPicker({ label, compact, name, accounts, value, onPick }: {
   label: string
+  /** Esconde el rótulo mientras el teclado está abierto. */
+  compact?: boolean
   name: string
   accounts: Account[]
   value?: string
   onPick: (id: string) => void
 }) {
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-sm font-medium text-muted">{label}</legend>
+    <fieldset className="min-w-0" aria-label={label}>
+      <legend className={cx('mb-1.5 text-sm font-medium text-muted', compact && 'in-[.keyboard]:hidden')}>{label}</legend>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
         {accounts.map((a) => (
           <label
